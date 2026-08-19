@@ -1,11 +1,223 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ja">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+    <title>NEON DRIFT | シューティングゲーム</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Noto+Sans+JP:wght@500;700&display=swap');
+
+        :root {
+            --ink: #eaf8ff;
+            --muted: #8ca8b8;
+            --cyan: #54efff;
+            --coral: #ff6e69;
+            --panel: rgba(10, 23, 35, 0.78);
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            overflow: hidden;
+            color: var(--ink);
+            background: #07121c;
+            font-family: 'Noto Sans JP', sans-serif;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            opacity: .45;
+            background-image: linear-gradient(rgba(84,239,255,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(84,239,255,.04) 1px, transparent 1px);
+            background-size: 42px 42px;
+            mask-image: linear-gradient(to bottom, black, transparent 80%);
+        }
+
+        .shell {
+            position: relative;
+            width: min(940px, 100%);
+            min-height: 100vh;
+            margin: auto;
+            padding: 28px 20px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        header { display: flex; align-items: end; justify-content: space-between; gap: 16px; }
+        .eyebrow { margin: 0 0 7px; color: var(--cyan); font: 700 11px 'Orbitron', sans-serif; letter-spacing: .18em; }
+        h1 { margin: 0; font: 900 clamp(27px, 5vw, 46px) 'Orbitron', sans-serif; letter-spacing: .06em; line-height: 1; }
+        .subtitle { margin: 7px 0 0; color: var(--muted); font-size: 12px; }
+        .scoreboard { display: flex; gap: 22px; text-align: right; }
+        .stat-label { display: block; color: var(--muted); font: 700 10px 'Orbitron', sans-serif; letter-spacing: .12em; }
+        .stat-value { display: block; margin-top: 3px; font: 700 23px 'Orbitron', sans-serif; }
+        .stat-value.accent { color: var(--coral); }
+
+        .game-frame {
+            position: relative;
+            flex: 1;
+            min-height: 430px;
+            border: 1px solid rgba(84,239,255,.32);
+            border-radius: 7px;
+            overflow: hidden;
+            background: #081722;
+            box-shadow: 0 0 0 5px rgba(84,239,255,.025), 0 20px 70px rgba(0,0,0,.35);
+        }
+        canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+        .overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(5,14,23,.58); backdrop-filter: blur(5px); }
+        .overlay.hidden { display: none; }
+        .modal { width: min(390px, 100%); padding: 30px; border-left: 3px solid var(--coral); background: var(--panel); box-shadow: 18px 18px 0 rgba(84,239,255,.08); }
+        .modal h2 { margin: 0 0 12px; font: 700 25px 'Orbitron', sans-serif; }
+        .modal p { margin: 0 0 22px; color: #b5cbd5; font-size: 13px; line-height: 1.8; }
+        button { border: 0; padding: 13px 18px; color: #06131b; background: var(--cyan); font: 900 12px 'Orbitron', sans-serif; letter-spacing: .08em; cursor: pointer; transition: transform .15s, background .15s; }
+        button:hover { transform: translateY(-2px); background: #a0f8ff; }
+        .help { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
+        kbd { padding: 3px 7px; border: 1px solid #345463; border-bottom-width: 2px; color: var(--ink); font: 11px 'Orbitron', sans-serif; }
+        .mobile-controls { display: none; }
+
+        @media (max-width: 600px) {
+            .shell { padding: 18px 12px 14px; gap: 12px; }
+            header { align-items: start; }
+            .scoreboard { gap: 12px; }
+            .stat-value { font-size: 17px; }
+            .game-frame { min-height: 0; height: calc(100vh - 175px); }
+            .help { line-height: 1.7; }
+            .mobile-controls { display: flex; gap: 8px; position: absolute; left: 14px; right: 14px; bottom: 14px; z-index: 2; }
+            .mobile-controls button { flex: 1; padding: 15px 8px; background: rgba(84,239,255,.18); color: var(--cyan); border: 1px solid rgba(84,239,255,.42); }
+        }
+    </style>
 </head>
 <body>
-   ようこそ 
+    <main class="shell">
+        <header>
+            <div>
+                <p class="eyebrow">SECTOR 07 // LIVE</p>
+                <h1>NEON DRIFT</h1>
+                <p class="subtitle">迫りくるドローンを撃破して、ハイスコアを更新しよう。</p>
+            </div>
+            <div class="scoreboard" aria-live="polite">
+                <div><span class="stat-label">SCORE</span><span id="score" class="stat-value">000000</span></div>
+                <div><span class="stat-label">WAVE</span><span id="wave" class="stat-value accent">01</span></div>
+            </div>
+        </header>
+
+        <section class="game-frame" aria-label="シューティングゲーム">
+            <canvas id="game" aria-label="ゲーム画面"></canvas>
+            <div id="overlay" class="overlay">
+                <div class="modal">
+                    <h2 id="modal-title">READY PLAYER</h2>
+                    <p id="modal-copy">マウスまたは矢印キーで機体を動かし、クリックまたはスペースでレーザーを発射。敵を逃すとシールドが削られます。</p>
+                    <button id="start-button" type="button">START MISSION</button>
+                </div>
+            </div>
+            <div class="mobile-controls" aria-label="スマートフォン操作">
+                <button type="button" data-key="ArrowLeft">LEFT</button>
+                <button type="button" data-key="Space">FIRE</button>
+                <button type="button" data-key="ArrowRight">RIGHT</button>
+            </div>
+        </section>
+        <div class="help"><span><kbd>←</kbd> <kbd>→</kbd> 移動　 <kbd>SPACE</kbd> 発射</span><span>シールド <strong id="lives">03</strong></span></div>
+    </main>
+
+    <script>
+        const canvas = document.getElementById('game');
+        const context = canvas.getContext('2d');
+        const frame = document.querySelector('.game-frame');
+        const scoreElement = document.getElementById('score');
+        const waveElement = document.getElementById('wave');
+        const livesElement = document.getElementById('lives');
+        const overlay = document.getElementById('overlay');
+        const modalTitle = document.getElementById('modal-title');
+        const modalCopy = document.getElementById('modal-copy');
+        const startButton = document.getElementById('start-button');
+        const keys = {};
+        let animationFrame;
+        let lastTime = 0;
+        let gameState = 'ready';
+        let score = 0;
+        let lives = 3;
+        let wave = 1;
+        let spawnTimer = 0;
+        let shotTimer = 0;
+        let shake = 0;
+        const player = { x: 0, y: 0, width: 22, height: 28, speed: 360 };
+        const shots = [];
+        const enemies = [];
+        const particles = [];
+        const stars = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random(), size: Math.random() * 1.8 + .3, speed: Math.random() * .04 + .015 }));
+
+        function resize() {
+            const ratio = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = frame.clientWidth * ratio;
+            canvas.height = frame.clientHeight * ratio;
+            canvas.style.width = frame.clientWidth + 'px';
+            canvas.style.height = frame.clientHeight + 'px';
+            context.setTransform(ratio, 0, 0, ratio, 0, 0);
+            player.x = Math.min(player.x || frame.clientWidth / 2, frame.clientWidth - 18);
+            player.y = frame.clientHeight - 54;
+        }
+
+        function startGame() {
+            score = 0; lives = 3; wave = 1; spawnTimer = 0; shotTimer = 0; shake = 0;
+            shots.length = 0; enemies.length = 0; particles.length = 0;
+            player.x = frame.clientWidth / 2; player.y = frame.clientHeight - 54;
+            gameState = 'playing'; overlay.classList.add('hidden'); updateHud();
+            cancelAnimationFrame(animationFrame); lastTime = performance.now(); animationFrame = requestAnimationFrame(loop);
+        }
+
+        function endGame() {
+            gameState = 'over'; modalTitle.textContent = 'MISSION FAILED'; modalCopy.textContent = `最終スコアは ${String(score).padStart(6, '0')}。もう一度、記録を塗り替えよう。`; startButton.textContent = 'RETRY MISSION'; overlay.classList.remove('hidden');
+        }
+
+        function updateHud() { scoreElement.textContent = String(score).padStart(6, '0'); waveElement.textContent = String(wave).padStart(2, '0'); livesElement.textContent = String(lives).padStart(2, '0'); }
+        function shoot() { if (gameState === 'playing' && shotTimer <= 0) { shots.push({ x: player.x, y: player.y - 22, speed: 570 }); shotTimer = .18; } }
+        function createEnemy() { const size = 15 + Math.random() * 9; enemies.push({ x: size + Math.random() * (frame.clientWidth - size * 2), y: -size, size, speed: 60 + wave * 8 + Math.random() * 36, sway: Math.random() * 2, phase: Math.random() * 6 }); }
+        function burst(x, y, color) { for (let i = 0; i < 12; i++) particles.push({ x, y, vx: (Math.random() - .5) * 150, vy: (Math.random() - .5) * 150, life: .45, color }); }
+        function hit(a, b, radius) { return Math.hypot(a.x - b.x, a.y - b.y) < radius; }
+
+        function update(delta) {
+            const width = frame.clientWidth; const height = frame.clientHeight;
+            const direction = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+            player.x = Math.max(18, Math.min(width - 18, player.x + direction * player.speed * delta));
+            shotTimer -= delta; spawnTimer -= delta; shake = Math.max(0, shake - delta * 4);
+            if (keys.Space) shoot();
+            if (spawnTimer <= 0) { createEnemy(); spawnTimer = Math.max(.25, .72 - wave * .035); }
+            shots.forEach(shot => shot.y -= shot.speed * delta);
+            for (let i = shots.length - 1; i >= 0; i--) if (shots[i].y < -20) shots.splice(i, 1);
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const enemy = enemies[i]; enemy.y += enemy.speed * delta; enemy.x += Math.sin(enemy.y * .015 + enemy.phase) * enemy.sway;
+                if (enemy.y > height + 30) { enemies.splice(i, 1); lives--; shake = .8; burst(enemy.x, height - 22, '#ff6e69'); updateHud(); if (lives <= 0) endGame(); continue; }
+                if (hit(enemy, player, enemy.size + 12)) { enemies.splice(i, 1); lives--; shake = .8; burst(enemy.x, enemy.y, '#ff6e69'); updateHud(); if (lives <= 0) endGame(); }
+            }
+            for (let i = enemies.length - 1; i >= 0; i--) for (let j = shots.length - 1; j >= 0; j--) if (hit(enemies[i], shots[j], enemies[i].size + 5)) { const enemy = enemies[i]; burst(enemy.x, enemy.y, '#54efff'); enemies.splice(i, 1); shots.splice(j, 1); score += 100; wave = 1 + Math.floor(score / 1200); updateHud(); break; }
+            particles.forEach(particle => { particle.x += particle.vx * delta; particle.y += particle.vy * delta; particle.life -= delta; });
+            for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life <= 0) particles.splice(i, 1);
+        }
+
+        function draw(time) {
+            const width = frame.clientWidth; const height = frame.clientHeight; context.clearRect(0, 0, width, height);
+            context.fillStyle = '#081722'; context.fillRect(0, 0, width, height);
+            stars.forEach(star => { const y = (star.y + time * .0001 * star.speed * 20) % 1; context.fillStyle = `rgba(157, 224, 235, ${.25 + star.size / 5})`; context.fillRect(star.x * width, y * height, star.size, star.size); });
+            context.save(); context.translate((Math.random() - .5) * shake * 4, (Math.random() - .5) * shake * 4);
+            context.shadowBlur = 16; context.shadowColor = '#54efff'; context.fillStyle = '#54efff'; shots.forEach(shot => { context.fillRect(shot.x - 2, shot.y - 12, 4, 14); });
+            enemies.forEach(enemy => { context.shadowColor = '#ff6e69'; context.fillStyle = '#ff6e69'; context.beginPath(); context.moveTo(enemy.x, enemy.y - enemy.size); context.lineTo(enemy.x + enemy.size, enemy.y); context.lineTo(enemy.x, enemy.y + enemy.size); context.lineTo(enemy.x - enemy.size, enemy.y); context.closePath(); context.fill(); context.fillStyle = '#07121c'; context.fillRect(enemy.x - 3, enemy.y - 2, 6, 4); });
+            context.shadowColor = '#54efff'; context.fillStyle = '#eaf8ff'; context.beginPath(); context.moveTo(player.x, player.y - player.height); context.lineTo(player.x + player.width, player.y + player.height / 2); context.lineTo(player.x, player.y + 10); context.lineTo(player.x - player.width, player.y + player.height / 2); context.closePath(); context.fill(); context.fillStyle = '#54efff'; context.fillRect(player.x - 3, player.y - 10, 6, 19); context.restore();
+            particles.forEach(particle => { context.globalAlpha = Math.max(0, particle.life * 2); context.fillStyle = particle.color; context.fillRect(particle.x, particle.y, 3, 3); }); context.globalAlpha = 1;
+        }
+
+        function loop(time) { const delta = Math.min((time - lastTime) / 1000, .05); lastTime = time; if (gameState === 'playing') update(delta); draw(time); if (gameState === 'playing') animationFrame = requestAnimationFrame(loop); }
+        startButton.addEventListener('click', startGame);
+        window.addEventListener('resize', resize);
+        window.addEventListener('keydown', event => { keys[event.code] = true; if (event.code === 'Space') event.preventDefault(); if (event.code === 'Enter' && gameState !== 'playing') startGame(); });
+        window.addEventListener('keyup', event => { keys[event.code] = false; });
+        canvas.addEventListener('mousemove', event => { if (gameState === 'playing') { const bounds = canvas.getBoundingClientRect(); player.x = event.clientX - bounds.left; } });
+        canvas.addEventListener('mousedown', shoot);
+        document.querySelectorAll('[data-key]').forEach(button => { button.addEventListener('pointerdown', () => { keys[button.dataset.key] = true; }); button.addEventListener('pointerup', () => { keys[button.dataset.key] = false; }); button.addEventListener('pointerleave', () => { keys[button.dataset.key] = false; }); });
+        resize(); draw(0);
+    </script>
 </body>
 </html>
