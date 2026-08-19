@@ -215,7 +215,9 @@
         window.addEventListener('keydown', event => { keys[event.code] = true; if (event.code === 'Space') event.preventDefault(); if (event.code === 'Enter' && gameState !== 'playing') startGame(); });
         window.addEventListener('keyup', event => { keys[event.code] = false; });
         canvas.addEventListener('mousemove', event => { if (gameState === 'playing') { const bounds = canvas.getBoundingClientRect(); player.x = event.clientX - bounds.left; } });
-        canvas.addEventListener('mousedown', shoot);
+        canvas.addEventListener('pointerdown', event => { if (gameState === 'playing') { keys.Space = true; shoot(); event.currentTarget.setPointerCapture(event.pointerId); } });
+        window.addEventListener('pointerup', () => { keys.Space = false; });
+        window.addEventListener('pointercancel', () => { keys.Space = false; });
         document.querySelectorAll('[data-key]').forEach(button => { button.addEventListener('pointerdown', () => { keys[button.dataset.key] = true; }); button.addEventListener('pointerup', () => { keys[button.dataset.key] = false; }); button.addEventListener('pointerleave', () => { keys[button.dataset.key] = false; }); });
         resize(); draw(0);
     </script>
